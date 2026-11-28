@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1-49 智慧互動隨機選號器</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts: Noto Sans TC 與 Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+            mono: ['Inter', 'monospace'],
+          },
+          animation: {
+            'pop-in': 'popIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+          },
+          keyframes: {
+            popIn: {
+              '0%': { opacity: '0', transform: 'scale(0.4) translateY(12px)' },
+              '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 彩球立體光澤質感 */
+    .ball-red {
+      background: radial-gradient(circle at 30% 30%, #ff7b7b, #ef4444 60%, #b91c1c 100%);
+      box-shadow: 0 4px 10px rgba(239, 68, 68, 0.35), inset 0 -2px 4px rgba(0, 0, 0, 0.2);
+    }
+    .ball-blue {
+      background: radial-gradient(circle at 30% 30%, #7dd3fc, #3b82f6 60%, #1d4ed8 100%);
+      box-shadow: 0 4px 10px rgba(59, 130, 246, 0.35), inset 0 -2px 4px rgba(0, 0, 0, 0.2);
+    }
+    .ball-green {
+      background: radial-gradient(circle at 30% 30%, #6ee7b7, #10b981 60%, #047857 100%);
+      box-shadow: 0 4px 10px rgba(16, 185, 129, 0.35), inset 0 -2px 4px rgba(0, 0, 0, 0.2);
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-800">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-md shadow-amber-500/20 font-mono font-extrabold text-slate-950 text-lg">
+          49
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">1-49 智慧隨機選號器</h1>
+          <p class="text-xs text-slate-300 hidden sm:block">支援幸運數字鎖定、排除號碼、單雙與大小比例平衡演算法</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-slate-200">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>紅波
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block ml-1"></span>藍波
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block ml-1"></span>綠波
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast 提示訊息容器 -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 主要內容區 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- 左側：條件與號碼盤設定區 (佔 5 欄) -->
+    <section class="lg:col-span-5 flex flex-col gap-5">
+
+      <!-- 1. 號碼盤設定卡片（幸運數字 & 排除號碼） -->
+      <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-1.5 h-5 rounded-full bg-indigo-600 inline-block"></span>
+              號碼自訂網格 (1-49)
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">點擊號碼切換設定（最多可鎖定 6 個幸運數字）</p>
+          </div>
+          <button type="button" id="btn-clear-grid" class="text-xs font-medium px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition active:scale-95">
+            一鍵清除
+          </button>
+        </div>
+
+        <!-- 點擊模式切換器 -->
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-2xl mb-4">
+          <button type="button" id="mode-lucky" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition shadow-sm bg-amber-500 text-white">
+            <span>★</span> 設為幸運數字 (<span id="lucky-count">0</span>/6)
+          </button>
+          <button type="button" id="mode-exclude" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition">
+            <span>✕</span> 設為排除號碼 (<span id="exclude-count">0</span>)
+          </button>
+        </div>
+
+        <!-- 1-49 網格 -->
+        <div id="number-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2 select-none">
+          <!-- 由 JS 動態生成 1~49 按鈕 -->
+        </div>
+
+        <!-- 已選標籤預覽 -->
+        <div class="mt-4 pt-3 border-t border-slate-100 flex flex-col gap-2 text-xs">
+          <div class="flex items-start gap-2">
+            <span class="font-bold text-amber-600 shrink-0 mt-0.5">★ 必選幸運：</span>
+            <div id="lucky-tags" class="flex flex-wrap gap-1 text-slate-400">尚未設定</div>
+          </div>
+          <div class="flex items-start gap-2">
+            <span class="font-bold text-rose-600 shrink-0 mt-0.5">✕ 排除號碼：</span>
+            <div id="exclude-tags" class="flex flex-wrap gap-1 text-slate-400">尚未設定</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 比例與組數設定卡片 -->
+      <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6 flex flex-col gap-4">
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+          <span class="w-1.5 h-5 rounded-full bg-indigo-600 inline-block"></span>
+          比例與組數條件
+        </h2>
+
+        <!-- 單雙比例 -->
+        <div>
+          <label for="odd-even-select" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">
+            單雙數比例
+          </label>
+          <select id="odd-even-select" class="w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+            <option value="any">不限（完全隨機）</option>
+            <option value="3-3" selected>3 單 3 雙（黃金均衡）</option>
+            <option value="4-2">4 單 2 雙</option>
+            <option value="2-4">2 單 4 雙</option>
+            <option value="5-1">5 單 1 雙</option>
+            <option value="1-5">1 單 5 雙</option>
+          </select>
+        </div>
+
+        <!-- 大小比例 -->
+        <div>
+          <label for="big-small-select" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">
+            大小號比例 <span class="text-xs font-normal text-slate-400">（小號：01–24｜大號：25–49）</span>
+          </label>
+          <select id="big-small-select" class="w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+            <option value="any">不限（完全隨機）</option>
+            <option value="3-3" selected>3 小 3 大（黃金均衡）</option>
+            <option value="4-2">4 小 2 大</option>
+            <option value="2-4">2 小 4 大</option>
+            <option value="5-1">5 小 1 大</option>
+            <option value="1-5">1 小 5 大</option>
+          </select>
+        </div>
+
+        <!-- 生成組數 -->
+        <div>
+          <span class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">每次生成組數</span>
+          <div class="grid grid-cols-4 gap-2" id="batch-buttons">
+            <button type="button" data-count="1" class="batch-btn py-2 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">1 組</button>
+            <button type="button" data-count="3" class="batch-btn py-2 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">3 組</button>
+            <button type="button" data-count="5" class="batch-btn py-2 rounded-xl text-sm font-bold border-2 border-indigo-600 bg-indigo-50 text-indigo-700 transition">5 組</button>
+            <button type="button" data-count="10" class="batch-btn py-2 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">10 組</button>
+          </div>
+        </div>
+
+        <!-- 邏輯衝突提示框 -->
+        <div id="validation-alert" class="hidden rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs sm:text-sm text-rose-700 flex items-start gap-2.5">
+          <svg class="w-5 h-5 text-rose-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <div id="validation-message" class="leading-relaxed font-medium"></div>
+        </div>
+
+        <!-- 立即選號主按鈕 -->
+        <button type="button" id="btn-generate" class="mt-1 w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-base shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition transform active:scale-[0.98]">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+          </svg>
+          立即生成幸運號碼
+        </button>
+      </div>
+    </section>
+
+    <!-- 右側：開獎結果與歷史紀錄區 (佔 7 欄) -->
+    <section class="lg:col-span-7 flex flex-col gap-5">
+
+      <!-- 當次生成結果卡片 -->
+      <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-1.5 h-5 rounded-full bg-emerald-500 inline-block"></span>
+              本期推薦號碼結果
+            </h2>
+            <p id="result-subtitle" class="text-xs text-slate-500 mt-0.5">點擊左側「立即生成幸運號碼」開始選號</p>
+          </div>
+
+          <button type="button" id="btn-copy-all" disabled class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            一鍵複製全部
+          </button>
+        </div>
+
+        <!-- 結果列表容器 -->
+        <div id="results-container" class="flex flex-col gap-3.5 min-h-[260px] justify-center">
+          <!-- 預設空狀態 -->
+          <div class="text-center py-12 px-4">
+            <div class="w-16 h-16 rounded-3xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-3">
+              <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <p class="text-sm font-semibold text-slate-600">準備好迎接好運了嗎？</p>
+            <p class="text-xs text-slate-400 mt-1">設定您的幸運數字與比例條件後，按下生成按鈕即可取得號碼。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 歷史紀錄卡片 -->
+      <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
+            <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            最近選號歷史紀錄
+          </h3>
+          <button type="button" id="btn-clear-history" class="text-xs text-slate-400 hover:text-rose-600 font-medium transition">
+            清空紀錄
+          </button>
+        </div>
+
+        <div id="history-container" class="flex flex-col gap-2.5 max-h-72 overflow-y-auto pr-1">
+          <p class="text-xs text-slate-400 text-center py-6">尚無歷史選號紀錄</p>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- 隱藏的複製專用 textarea (相容 iFrame 環境) -->
+  <textarea id="clipboard-helper" class="fixed -top-96 left-0 opacity-0 pointer-events-none" aria-hidden="true"></textarea>
+
+  <script>
+    /**
+     * 香港六合彩紅、藍、綠波段對照表 (1-49)
+     */
+    const RED_BALLS = new Set([1, 2, 7, 8, 12, 13, 18, 19, 23, 24, 29, 30, 34, 35, 40, 45, 46]);
+    const BLUE_BALLS = new Set([3, 4, 9, 10, 14, 15, 20, 25, 26, 31, 36, 37, 41, 42, 47, 48]);
+    // 其餘為綠波: 5, 6, 11, 16, 17, 21, 22, 27, 28, 32, 33, 38, 39, 43, 44, 49
+
+    function getBallColorClass(num) {
+      if (RED_BALLS.has(num)) return 'ball-red';
+      if (BLUE_BALLS.has(num)) return 'ball-blue';
+      return 'ball-green';
+    }
+
+    function padZero(num) {
+      return num < 10 ? `0${num}` : `${num}`;
+    }
+
+    // 應用程式狀態
+    const state = {
+      gridMode: 'lucky', // 'lucky' | 'exclude'
+      luckyNumbers: new Set(),
+      excludedNumbers: new Set(),
+      batchCount: 5,
+      currentResults: [],
+      history: []
+    };
+
+    // DOM 元素參照
+    const els = {
+      numberGrid: document.getElementById('number-grid'),
+      modeLucky: document.getElementById('mode-lucky'),
+      modeExclude: document.getElementById('mode-exclude'),
+      luckyCount: document.getElementById('lucky-count'),
+      excludeCount: document.getElementById('exclude-count'),
+      luckyTags: document.getElementById('lucky-tags'),
+      excludeTags: document.getElementById('exclude-tags'),
+      btnClearGrid: document.getElementById('btn-clear-grid'),
+      oddEvenSelect: document.getElementById('odd-even-select'),
+      bigSmallSelect: document.getElementById('big-small-select'),
+      batchButtons: document.querySelectorAll('.batch-btn'),
+      validationAlert: document.getElementById('validation-alert'),
+      validationMessage: document.getElementById('validation-message'),
+      btnGenerate: document.getElementById('btn-generate'),
+      resultsContainer: document.getElementById('results-container'),
+      resultSubtitle: document.getElementById('result-subtitle'),
+      btnCopyAll: document.getElementById('btn-copy-all'),
+      historyContainer: document.getElementById('history-container'),
+      btnClearHistory: document.getElementById('btn-clear-history'),
+      toastContainer: document.getElementById('toast-container'),
+      clipboardHelper: document.getElementById('clipboard-helper')
+    };
+
+    /**
+     * 顯示輕量 Toast 通知
+     */
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-rose-600' : (type === 'success' ? 'bg-emerald-600' : 'bg-slate-900');
+      toast.className = `${bgClass} text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-2xl shadow-lg flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2`;
+      toast.textContent = message;
+      els.toastContainer.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', 'translate-y-2');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    /**
+     * 安全複製文字至剪貼簿 (支援 iframe 環境)
+     */
+    function copyTextToClipboard(text, successMsg = '已複製到剪貼簿！') {
+      els.clipboardHelper.value = text;
+      els.clipboardHelper.select();
+      els.clipboardHelper.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (err) {
+        showToast('複製失敗，請手動選取複製', 'error');
+      }
+    }
+
+    /**
+     * 初始化 1-49 點擊網格
+     */
+    function initGrid() {
+      els.numberGrid.innerHTML = '';
+      for (let i = 1; i <= 49; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.num = i;
+        btn.textContent = padZero(i);
+        btn.className = 'grid-num-btn h-9 sm:h-10 rounded-xl font-mono text-xs sm:text-sm font-bold border transition active:scale-90 flex items-center justify-center relative';
+        btn.addEventListener('click', () => handleGridNumberClick(i));
+        els.numberGrid.appendChild(btn);
+      }
+      renderGridState();
+    }
+
+    /**
+     * 處理網格數字點擊事件
+     */
+    function handleGridNumberClick(num) {
+      if (state.gridMode === 'lucky') {
+        if (state.luckyNumbers.has(num)) {
+          state.luckyNumbers.delete(num);
+        } else {
+          if (state.luckyNumbers.size >= 6) {
+            showToast('最多只能設定 6 個必選幸運數字！', 'error');
+            return;
+          }
+          // 若原本在排除名單，自動移出
+          state.excludedNumbers.delete(num);
+          state.luckyNumbers.add(num);
+        }
+      } else {
+        if (state.excludedNumbers.has(num)) {
+          state.excludedNumbers.delete(num);
+        } else {
+          if (state.excludedNumbers.size >= 40) {
+            showToast('排除的號碼過多，請保留足夠的候選號碼！', 'error');
+            return;
+          }
+          // 若原本在幸運名單，自動移出
+          state.luckyNumbers.delete(num);
+          state.excludedNumbers.add(num);
+        }
+      }
+      renderGridState();
+      validateConstraints();
+    }
+
+    /**
+     * 更新網格樣式與已選標籤
+     */
+    function renderGridState() {
+      const buttons = els.numberGrid.querySelectorAll('.grid-num-btn');
+      buttons.forEach(btn => {
+        const num = parseInt(btn.dataset.num, 10);
+        btn.className = 'grid-num-btn h-9 sm:h-10 rounded-xl font-mono text-xs sm:text-sm font-bold border transition active:scale-90 flex items-center justify-center relative ';
+
+        if (state.luckyNumbers.has(num)) {
+          btn.className += 'bg-amber-400 border-amber-500 text-slate-950 shadow-sm ring-2 ring-amber-300/60';
+        } else if (state.excludedNumbers.has(num)) {
+          btn.className += 'bg-rose-100 border-rose-300 text-rose-500 line-through opacity-75';
+        } else {
+          // 依波色給予細微邊框提示
+          const dotColor = RED_BALLS.has(num) ? 'hover:border-red-300' : (BLUE_BALLS.has(num) ? 'hover:border-blue-300' : 'hover:border-emerald-300');
+          btn.className += `bg-slate-50 border-slate-200/80 text-slate-700 hover:bg-white ${dotColor}`;
+        }
+      });
+
+      els.luckyCount.textContent = state.luckyNumbers.size;
+      els.excludeCount.textContent = state.excludedNumbers.size;
+
+      // 渲染幸運標籤
+      const sortedLucky = Array.from(state.luckyNumbers).sort((a, b) => a - b);
+      if (sortedLucky.length === 0) {
+        els.luckyTags.innerHTML = '<span class="text-slate-400">尚未設定</span>';
+      } else {
+        els.luckyTags.innerHTML = sortedLucky.map(n =>
+          `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 font-mono font-bold">${padZero(n)}</span>`
+        ).join('');
+      }
+
+      // 渲染排除標籤
+      const sortedExclude = Array.from(state.excludedNumbers).sort((a, b) => a - b);
+      if (sortedExclude.length === 0) {
+        els.excludeTags.innerHTML = '<span class="text-slate-400">尚未設定</span>';
+      } else {
+        els.excludeTags.innerHTML = sortedExclude.map(n =>
+          `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 font-mono font-medium line-through">${padZero(n)}</span>`
+        ).join('');
+      }
+    }
+
+    /**
+     * 解析比例選項字串，例如 "3-3" -> { first: 3, second: 3 }
+     */
+    function parseRatio(val) {
+      if (val === 'any') return null;
+      const [a, b] = val.split('-').map(Number);
+      return { first: a, second: b };
+    }
+
+    /**
+     * 邏輯驗證：檢查幸運數字、排除號碼與單雙/大小比例是否存在衝突
+     * 回傳 { valid: boolean, error?: string, pool?: number[], constraints?: object }
+     */
+    function validateConstraints() {
+      const oddEven = parseRatio(els.oddEvenSelect.value); // first=單, second=雙
+      const bigSmall = parseRatio(els.bigSmallSelect.value); // first=小(1-24), second=大(25-49)
+
+      const luckyArr = Array.from(state.luckyNumbers);
+      const luckyOdd = luckyArr.filter(n => n % 2 === 1).length;
+      const luckyEven = luckyArr.filter(n => n % 2 === 0).length;
+      const luckySmall = luckyArr.filter(n => n <= 24).length;
+      const luckyBig = luckyArr.filter(n => n >= 25).length;
+
+      let errorMsg = '';
+
+      // 1. 檢查幸運數字與單雙比例衝突
+      if (oddEven) {
+        if (luckyOdd > oddEven.first) {
+          errorMsg = `衝突：您已鎖定 ${luckyOdd} 個單數幸運號碼，超過所選「${oddEven.first} 單 ${oddEven.second} 雙」的上限。`;
+        } else if (luckyEven > oddEven.second) {
+          errorMsg = `衝突：您已鎖定 ${luckyEven} 個雙數幸運號碼，超過所選「${oddEven.first} 單 ${oddEven.second} 雙」的上限。`;
+        }
+      }
+
+      // 2. 檢查幸運數字與大小比例衝突
+      if (!errorMsg && bigSmall) {
+        if (luckySmall > bigSmall.first) {
+          errorMsg = `衝突：您已鎖定 ${luckySmall} 個小號（01–24），超過所選「${bigSmall.first} 小 ${bigSmall.second} 大」的上限。`;
+        } else if (luckyBig > bigSmall.second) {
+          errorMsg = `衝突：您已鎖定 ${luckyBig} 個大號（25–49），超過所選「${bigSmall.first} 小 ${bigSmall.second} 大」的上限。`;
+        }
+      }
+
+      // 3. 建立可用候選池（扣掉幸運數字與排除號碼）
+      const availablePool = [];
+      for (let i = 1; i <= 49; i++) {
+        if (!state.luckyNumbers.has(i) && !state.excludedNumbers.has(i)) {
+          availablePool.push(i);
+        }
+      }
+
+      const neededCount = 6 - luckyArr.length;
+      if (!errorMsg && availablePool.length < neededCount) {
+        errorMsg = `可用號碼不足：排除過多號碼，剩餘可用號碼僅 ${availablePool.length} 個，無法湊滿 6 個號碼。`;
+      }
+
+      // 4. 檢查四個象限（小單、小雙、大單、大雙）是否具備足夠候選號碼達成目標
+      if (!errorMsg) {
+        const minOdd = oddEven ? oddEven.first : 0;
+        const maxOdd = oddEven ? oddEven.first : 6;
+        const minSmall = bigSmall ? bigSmall.first : 0;
+        const maxSmall = bigSmall ? bigSmall.first : 6;
+
+        // 統計可用池中各分類數量
+        const availSmallOdd = availablePool.filter(n => n <= 24 && n % 2 === 1).length;
+        const availSmallEven = availablePool.filter(n => n <= 24 && n % 2 === 0).length;
+        const availBigOdd = availablePool.filter(n => n >= 25 && n % 2 === 1).length;
+        const availBigEven = availablePool.filter(n => n >= 25 && n % 2 === 0).length;
+
+        let feasible = false;
+        // 枚舉所有可能的 (odd, small) 組合
+        for (let targetOdd = minOdd; targetOdd <= maxOdd; targetOdd++) {
+          const targetEven = 6 - targetOdd;
+          for (let targetSmall = minSmall; targetSmall <= maxSmall; targetSmall++) {
+            const targetBig = 6 - targetSmall;
+
+            const remOdd = targetOdd - luckyOdd;
+            const remEven = targetEven - luckyEven;
+            const remSmall = targetSmall - luckySmall;
+            const remBig = targetBig - luckyBig;
+
+            if (remOdd < 0 || remEven < 0 || remSmall < 0 || remBig < 0) continue;
+
+            // 設從可用池選取的小單數量為 x
+            // 則小雙 = remSmall - x, 大單 = remOdd - x, 大雙 = remEven - (remSmall - x)
+            const xMin = Math.max(0, remSmall - availSmallEven, remOdd - availBigOdd, remSmall - remEven);
+            const xMax = Math.min(availSmallOdd, remSmall, remOdd, availBigEven + remSmall - remEven);
+
+            if (xMin <= xMax) {
+              feasible = true;
+              break;
+            }
+          }
+          if (feasible) break;
+        }
+
+        if (!feasible) {
+          errorMsg = '條件無法同時滿足：在目前的排除號碼與幸運數字限制下，找不到符合該單雙與大小比例的組合，請放寬比例或減少排除號碼。';
+        }
+      }
+
+      if (errorMsg) {
+        els.validationMessage.textContent = errorMsg;
+        els.validationAlert.classList.remove('hidden');
+        els.btnGenerate.disabled = true;
+        els.btnGenerate.classList.add('opacity-50', 'cursor-not-allowed');
+        return { valid: false, error: errorMsg };
+      } else {
+        els.validationAlert.classList.add('hidden');
+        els.btnGenerate.disabled = false;
+        els.btnGenerate.classList.remove('opacity-50', 'cursor-not-allowed');
+        return {
+          valid: true,
+          pool: availablePool,
+          luckyArr,
+          oddEven,
+          bigSmall
+        };
+      }
+    }
+
+    /**
+     * 洗牌演算法 (Fisher-Yates)
+     */
+    function shuffle(array) {
+      const arr = [...array];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    /**
+     * 精準構造單一組符合所有條件的 6 個號碼（保證 100% 命中，無死循環風險）
+     */
+    function generateSingleSet(validation) {
+      const { pool, luckyArr, oddEven, bigSmall } = validation;
+
+      const luckyOdd = luckyArr.filter(n => n % 2 === 1).length;
+      const luckyEven = luckyArr.filter(n => n % 2 === 0).length;
+      const luckySmall = luckyArr.filter(n => n <= 24).length;
+      const luckyBig = luckyArr.filter(n => n >= 25).length;
+
+      const minOdd = oddEven ? oddEven.first : 0;
+      const maxOdd = oddEven ? oddEven.first : 6;
+      const minSmall = bigSmall ? bigSmall.first : 0;
+      const maxSmall = bigSmall ? bigSmall.first : 6;
+
+      const poolSmallOdd = shuffle(pool.filter(n => n <= 24 && n % 2 === 1));
+      const poolSmallEven = shuffle(pool.filter(n => n <= 24 && n % 2 === 0));
+      const poolBigOdd = shuffle(pool.filter(n => n >= 25 && n % 2 === 1));
+      const poolBigEven = shuffle(pool.filter(n => n >= 25 && n % 2 === 0));
+
+      // 收集所有合法的 (targetOdd, targetSmall, x) 分配方案並隨機挑一種
+      const validPlans = [];
+      for (let targetOdd = minOdd; targetOdd <= maxOdd; targetOdd++) {
+        const targetEven = 6 - targetOdd;
+        for (let targetSmall = minSmall; targetSmall <= maxSmall; targetSmall++) {
+          const targetBig = 6 - targetSmall;
+          const remOdd = targetOdd - luckyOdd;
+          const remEven = targetEven - luckyEven;
+          const remSmall = targetSmall - luckySmall;
+          const remBig = targetBig - luckyBig;
+
+          if (remOdd < 0 || remEven < 0 || remSmall < 0 || remBig < 0) continue;
+
+          const xMin = Math.max(0, remSmall - poolSmallEven.length, remOdd - poolBigOdd.length, remSmall - remEven);
+          const xMax = Math.min(poolSmallOdd.length, remSmall, remOdd, poolBigEven.length + remSmall - remEven);
+
+          for (let x = xMin; x <= xMax; x++) {
+            validPlans.push({
+              nSmallOdd: x,
+              nSmallEven: remSmall - x,
+              nBigOdd: remOdd - x,
+              nBigEven: remEven - (remSmall - x)
+            });
+          }
+        }
+      }
+
+      const plan = validPlans[Math.floor(Math.random() * validPlans.length)];
+      const picked = [
+        ...luckyArr,
+        ...poolSmallOdd.slice(0, plan.nSmallOdd),
+        ...poolSmallEven.slice(0, plan.nSmallEven),
+        ...poolBigOdd.slice(0, plan.nBigOdd),
+        ...poolBigEven.slice(0, plan.nBigEven)
+      ];
+
+      return picked.sort((a, b) => a - b);
+    }
+
+    /**
+     * 執行批量生成
+     */
+    function handleGenerate() {
+      const validation = validateConstraints();
+      if (!validation.valid) {
+        showToast('請先修正設定條件的衝突', 'error');
+        return;
+      }
+
+      const sets = [];
+      const seenSignatures = new Set();
+      let attempts = 0;
+      const maxAttempts = state.batchCount * 30;
+
+      while (sets.length < state.batchCount && attempts < maxAttempts) {
+        attempts++;
+        const combo = generateSingleSet(validation);
+        const sig = combo.join(',');
+        if (!seenSignatures.has(sig)) {
+          seenSignatures.add(sig);
+          sets.push(combo);
+        }
+      }
+
+      state.currentResults = sets;
+      renderResults(sets);
+
+      // 寫入歷史紀錄
+      const now = new Date();
+      const timeStr = `${padZero(now.getHours())}:${padZero(now.getMinutes())}:${padZero(now.getSeconds())}`;
+      state.history.unshift({
+        id: Date.now(),
+        time: timeStr,
+        sets: sets
+      });
+      if (state.history.length > 15) state.history.pop();
+      renderHistory();
+
+      if (sets.length < state.batchCount) {
+        showToast(`受限於條件範圍，已為您生成全部 ${sets.length} 組不重複組合`, 'info');
+      } else {
+        showToast(`成功生成 ${sets.length} 組號碼！`, 'success');
+      }
+    }
+
+    /**
+     * 計算單組統計資料
+     */
+    function getSetStats(nums) {
+      const odd = nums.filter(n => n % 2 === 1).length;
+      const even = 6 - odd;
+      const small = nums.filter(n => n <= 24).length;
+      const big = 6 - small;
+      const sum = nums.reduce((acc, cur) => acc + cur, 0);
+      return { odd, even, small, big, sum };
+    }
+
+    /**
+     * 渲染本期推薦號碼結果
+     */
+    function renderResults(sets) {
+      els.resultsContainer.innerHTML = '';
+      els.btnCopyAll.disabled = sets.length === 0;
+      els.resultSubtitle.textContent = `共生成 ${sets.length} 組號碼（★ 標記為您鎖定的幸運數字）`;
+
+      sets.forEach((nums, rowIdx) => {
+        const stats = getSetStats(nums);
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl border border-slate-200/90 bg-slate-50/60 hover:bg-white hover:shadow-md transition p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+
+        // 左側組別與彩球
+        const leftPart = document.createElement('div');
+        leftPart.className = 'flex items-center gap-2.5 sm:gap-3 flex-wrap';
+
+        const badge = document.createElement('span');
+        badge.className = 'text-xs font-bold text-slate-400 font-mono w-12 shrink-0';
+        badge.textContent = `第 ${padZero(rowIdx + 1)} 組`;
+        leftPart.appendChild(badge);
+
+        const ballsWrap = document.createElement('div');
+        ballsWrap.className = 'flex items-center gap-2 sm:gap-2.5 flex-wrap';
+
+        nums.forEach((num, ballIdx) => {
+          const isLucky = state.luckyNumbers.has(num);
+          const ball = document.createElement('div');
+          const delay = (rowIdx * 60) + (ballIdx * 45);
+          ball.style.animationDelay = `${delay}ms`;
+          ball.className = `opacity-0 animate-pop-in relative w-10 h-10 sm:w-11 sm:h-11 rounded-full ${getBallColorClass(num)} text-white font-mono font-extrabold text-sm sm:text-base flex items-center justify-center select-none ${isLucky ? 'ring-2 ring-offset-2 ring-amber-400' : ''}`;
+          ball.textContent = padZero(num);
+
+          if (isLucky) {
+            const star = document.createElement('span');
+            star.className = 'absolute -top-1.5 -right-1 w-4 h-4 rounded-full bg-amber-400 text-slate-950 text-[10px] flex items-center justify-center shadow';
+            star.textContent = '★';
+            ball.appendChild(star);
+          }
+
+          ballsWrap.appendChild(ball);
+        });
+
+        leftPart.appendChild(ballsWrap);
+
+        // 右側統計標籤與單組複製按鈕
+        const rightPart = document.createElement('div');
+        rightPart.className = 'flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/60';
+
+        rightPart.innerHTML = `
+          <div class="flex items-center gap-1.5 text-[11px] font-medium">
+            <span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-100">${stats.odd}單${stats.even}雙</span>
+            <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-100">${stats.small}小${stats.big}大</span>
+            <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-mono">和:${stats.sum}</span>
+          </div>
+          <button type="button" class="copy-single-btn p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition" title="複製此組號碼">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </button>
+        `;
+
+        const copyBtn = rightPart.querySelector('.copy-single-btn');
+        copyBtn.addEventListener('click', () => {
+          const text = nums.map(padZero).join(', ');
+          copyTextToClipboard(text, `已複製第 ${rowIdx + 1} 組：${text}`);
+        });
+
+        card.appendChild(leftPart);
+        card.appendChild(rightPart);
+        els.resultsContainer.appendChild(card);
+      });
+    }
+
+    /**
+     * 渲染歷史紀錄
+     */
+    function renderHistory() {
+      if (state.history.length === 0) {
+        els.historyContainer.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">尚無歷史選號紀錄</p>';
+        return;
+      }
+
+      els.historyContainer.innerHTML = state.history.map((record, idx) => {
+        const setsHtml = record.sets.map((nums, i) => `
+          <div class="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-white border border-slate-100">
+            <span class="font-mono font-bold text-slate-700">${nums.map(padZero).join(' · ')}</span>
+            <span class="text-[11px] text-slate-400">和 ${nums.reduce((a, b) => a + b, 0)}</span>
+          </div>
+        `).join('');
+
+        return `
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex flex-col gap-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-600">紀錄 #${state.history.length - idx} <span class="font-normal text-slate-400 ml-1">(${record.time})</span></span>
+              <button type="button" data-hidx="${idx}" class="copy-history-btn text-indigo-600 hover:text-indigo-800 font-semibold">複製此批</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              ${setsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      els.historyContainer.querySelectorAll('.copy-history-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const hIdx = parseInt(btn.dataset.hidx, 10);
+          const rec = state.history[hIdx];
+          if (!rec) return;
+          const text = rec.sets.map((s, i) => `第${i + 1}組: ${s.map(padZero).join(', ')}`).join('\n');
+          copyTextToClipboard(text, '已複製該批次歷史號碼！');
+        });
+      });
+    }
+
+    // --- 事件監聽綁定 ---
+
+    // 模式切換：幸運數字 vs 排除號碼
+    els.modeLucky.addEventListener('click', () => {
+      state.gridMode = 'lucky';
+      els.modeLucky.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition shadow-sm bg-amber-500 text-white';
+      els.modeExclude.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition';
+    });
+
+    els.modeExclude.addEventListener('click', () => {
+      state.gridMode = 'exclude';
+      els.modeExclude.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition shadow-sm bg-rose-500 text-white';
+      els.modeLucky.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition';
+    });
+
+    // 一鍵清除網格
+    els.btnClearGrid.addEventListener('click', () => {
+      state.luckyNumbers.clear();
+      state.excludedNumbers.clear();
+      renderGridState();
+      validateConstraints();
+      showToast('已清除所有幸運數字與排除設定');
+    });
+
+    // 比例變更即時驗證
+    els.oddEvenSelect.addEventListener('change', validateConstraints);
+    els.bigSmallSelect.addEventListener('change', validateConstraints);
+
+    // 組數選擇按鈕
+    els.batchButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.batchCount = parseInt(btn.dataset.count, 10);
+        els.batchButtons.forEach(b => {
+          b.className = 'batch-btn py-2 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition';
+        });
+        btn.className = 'batch-btn py-2 rounded-xl text-sm font-bold border-2 border-indigo-600 bg-indigo-50 text-indigo-700 transition';
+      });
+    });
+
+    // 生成按鈕
+    els.btnGenerate.addEventListener('click', handleGenerate);
+
+    // 一鍵複製全部
+    els.btnCopyAll.addEventListener('click', () => {
+      if (state.currentResults.length === 0) return;
+      const lines = state.currentResults.map((nums, idx) => {
+        const stats = getSetStats(nums);
+        return `第 ${padZero(idx + 1)} 組：${nums.map(padZero).join('、')} （${stats.odd}單${stats.even}雙 / ${stats.small}小${stats.big}大 / 和:${stats.sum}）`;
+      });
+      copyTextToClipboard(lines.join('\n'), `已複製全部 ${state.currentResults.length} 組號碼！`);
+    });
+
+    // 清空歷史紀錄
+    els.btnClearHistory.addEventListener('click', () => {
+      state.history = [];
+      renderHistory();
+      showToast('已清空歷史紀錄');
+    });
+
+    // 啟動初始化
+    initGrid();
+    validateConstraints();
+  </script>
+</body>
+</html>
